@@ -405,6 +405,38 @@ body {
   margin-bottom: 16px;
 }
 
+.finish-banner {
+  background: var(--surface);
+  border: 2px solid var(--correct-border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.finish-info strong {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.finish-info p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.finish-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 /* Quiz Card */
 .quiz-card {
   background: var(--surface);

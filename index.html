@@ -54,8 +54,8 @@
         <button id="btn-reshuffle" class="btn btn-secondary" title="Xáo trộn lại đề trong phạm vi hiện tại">
           🔀 Xáo lại
         </button>
-        <button id="btn-retry-wrong" class="btn btn-warning" disabled title="Chỉ ôn lại những câu đã làm sai">
-          🔁 Làm câu sai (<span id="wrong-count-btn">0</span>)
+        <button id="btn-retry-wrong" class="btn btn-warning" disabled title="Xáo trộn lại các câu làm sai (cả thứ tự câu và đáp án) để làm lại">
+          🔀 Xáo &amp; Làm lại câu sai (<span id="wrong-count-btn">0</span>)
         </button>
         <button id="btn-all-questions" class="btn btn-ghost hidden">
           📚 Quay lại phạm vi chọn
@@ -101,7 +101,23 @@
       </div>
 
       <div id="mode-banner" class="mode-banner hidden">
-        <span>Đang ở chế độ <strong>Ôn lại câu sai</strong> (<span id="retry-total">0</span> câu, đã xáo trộn).</span>
+        <span>Đang ở chế độ <strong>Ôn lại câu sai</strong> (<span id="retry-total">0</span> câu, đã xáo trộn câu hỏi &amp; đáp án).</span>
+      </div>
+
+      <!-- Thẻ tổng kết khi làm xong hết câu trong lượt -->
+      <div id="finish-banner" class="finish-banner hidden">
+        <div class="finish-info">
+          <strong id="finish-title">🎉 Hoàn thành lượt ôn tập!</strong>
+          <p id="finish-detail"></p>
+        </div>
+        <div class="finish-actions">
+          <button id="btn-finish-retry-wrong" class="btn btn-warning hidden">
+            🔀 Xáo &amp; Làm lại câu sai (<span id="finish-wrong-count">0</span>)
+          </button>
+          <button id="btn-finish-reshuffle" class="btn btn-primary">
+            🔄 Xáo làm lại từ đầu
+          </button>
+        </div>
       </div>
 
       <!-- Chế độ từng câu -->

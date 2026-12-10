@@ -111,6 +111,12 @@
 
   const elModeBanner = document.getElementById("mode-banner");
   const elRetryTotal = document.getElementById("retry-total");
+  const elFinishBanner = document.getElementById("finish-banner");
+  const elFinishTitle = document.getElementById("finish-title");
+  const elFinishDetail = document.getElementById("finish-detail");
+  const btnFinishRetryWrong = document.getElementById("btn-finish-retry-wrong");
+  const elFinishWrongCount = document.getElementById("finish-wrong-count");
+  const btnFinishReshuffle = document.getElementById("btn-finish-reshuffle");
 
   const elSingleView = document.getElementById("single-view");
   const elListView = document.getElementById("list-view");
@@ -242,6 +248,23 @@
     } else {
       elModeBanner.classList.add("hidden");
       btnAllQuestions.classList.add("hidden");
+    }
+
+    // Hiện thẻ tổng kết khi đã làm xong tất cả các câu trong lượt
+    if (total > 0 && answered === total) {
+      elFinishBanner.classList.remove("hidden");
+      if (wrong === 0) {
+        elFinishTitle.textContent = "🎉 Xuất sắc! Bạn đã trả lời đúng tất cả!";
+        elFinishDetail.textContent = `Đúng ${correct}/${graded} câu có đáp án (${acc}%).`;
+        btnFinishRetryWrong.classList.add("hidden");
+      } else {
+        elFinishTitle.textContent = "🏁 Đã hoàn thành lượt ôn tập!";
+        elFinishDetail.textContent = `Đúng ${correct} câu • Sai ${wrong} câu (${acc}%). Bấm bên cạnh để xáo trộn và làm lại riêng các câu sai.`;
+        elFinishWrongCount.textContent = String(wrong);
+        btnFinishRetryWrong.classList.remove("hidden");
+      }
+    } else {
+      elFinishBanner.classList.add("hidden");
     }
   }
 
@@ -740,11 +763,26 @@
 
   btnReshuffle.addEventListener("click", () => {
     const { answered } = getStats();
+    if (state.isRetryMode) {
+      if (answered > 0 && !confirm("Xáo trộn lại các câu trong lượt ôn câu sai hiện tại?")) return;
+      const currentIds = new Set(state.deck.map((q) => q.id));
+      const subset = state.sourceBank.filter((raw) => currentIds.has(raw.id));
+      state.deck = shuffleArray(subset).map(buildShuffledQuestion);
+      state.currentIndex = 0;
+      state.filter = "all";
+      syncFilterTabs();
+      saveState();
+      updateStatsUI();
+      applyViewMode();
+      return;
+    }
     if (answered > 0 && !confirm("Xáo trộn lại đề trong phạm vi hiện tại và xóa kết quả cũ?")) return;
     startQuizWithRange(state.rangeFrom, state.rangeTo);
   });
 
   btnRetryWrong.addEventListener("click", startRetryWrongQuiz);
+  btnFinishRetryWrong.addEventListener("click", startRetryWrongQuiz);
+  btnFinishReshuffle.addEventListener("click", () => startQuizWithRange(state.rangeFrom, state.rangeTo));
   btnAllQuestions.addEventListener("click", () => startQuizWithRange(state.rangeFrom, state.rangeTo));
 
   btnModeSingle.addEventListener("click", () => {
