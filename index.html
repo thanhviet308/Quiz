@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn tập Lịch sử Đảng - 100 Câu Đầu Tiên</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">LSĐ</div>
+        <div>
+          <h1>Ôn tập Lịch sử Đảng</h1>
+          <p class="subtitle">100 câu đầu tiên • Tự động xáo trộn câu hỏi &amp; đáp án</p>
+        </div>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-pill stat-progress">
+          <span>Đã làm</span>
+          <strong id="stat-answered">0/100</strong>
+        </div>
+        <div class="stat-pill stat-correct">
+          <span>Đúng</span>
+          <strong id="stat-correct">0</strong>
+        </div>
+        <div class="stat-pill stat-wrong">
+          <span>Sai</span>
+          <strong id="stat-wrong">0</strong>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <div class="toolbar-inner">
+      <div class="toolbar-group">
+        <button id="btn-reshuffle" class="btn btn-primary" title="Xáo trộn lại toàn bộ 100 câu và đáp án">
+          🔀 Xáo trộn lại đề &amp; đáp án
+        </button>
+        <button id="btn-retry-wrong" class="btn btn-warning" disabled title="Chỉ ôn lại những câu đã làm sai">
+          🔁 Làm lại câu sai (<span id="wrong-count-btn">0</span>)
+        </button>
+        <button id="btn-all-questions" class="btn btn-ghost hidden">
+          📚 Quay lại đủ 100 câu
+        </button>
+      </div>
+
+      <div class="toolbar-group">
+        <div class="mode-switch" role="group" aria-label="Chế độ xem">
+          <button id="mode-single" class="mode-btn active">Từng câu</button>
+          <button id="mode-list" class="mode-btn">Tất cả</button>
+        </div>
+        <label class="toggle-auto" id="auto-next-wrap" title="Tự động chuyển sang câu tiếp theo sau 0.8s khi chọn đúng">
+          <input type="checkbox" id="chk-auto-next" />
+          <span>Tự qua câu khi đúng</span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <main class="layout">
+    <section class="main-col">
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+
+      <div id="mode-banner" class="mode-banner hidden">
+        <span>Đang ở chế độ <strong>Ôn lại câu sai</strong> (<span id="retry-total">0</span> câu, đã xáo trộn).</span>
+      </div>
+
+      <!-- Chế độ từng câu -->
+      <div id="single-view">
+        <article class="quiz-card" id="question-card">
+          <div class="card-header">
+            <span class="q-index" id="q-index">Câu 1 / 100</span>
+            <span class="q-origin" id="q-origin">Câu gốc #1</span>
+          </div>
+
+          <h2 class="q-text" id="q-text">Đang tải câu hỏi...</h2>
+
+          <div class="options-list" id="options-list"></div>
+
+          <div class="feedback-box hidden" id="feedback-box"></div>
+
+          <div class="card-footer">
+            <button id="btn-prev" class="btn btn-secondary">← Câu trước</button>
+            <span class="kbd-hint">Phím A–D / 1–4 để chọn • ← / → chuyển câu</span>
+            <button id="btn-next" class="btn btn-primary">Câu tiếp →</button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Chế độ danh sách -->
+      <div id="list-view" class="list-view hidden"></div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="sidebar-card">
+        <div class="sidebar-header">
+          <h3>Danh sách câu hỏi</h3>
+          <span class="accuracy-badge" id="accuracy-badge">0% đúng</span>
+        </div>
+
+        <div class="filter-tabs" role="tablist">
+          <button class="filter-tab active" data-filter="all">Tất cả</button>
+          <button class="filter-tab" data-filter="unanswered">Chưa làm</button>
+          <button class="filter-tab" data-filter="correct">Đúng</button>
+          <button class="filter-tab" data-filter="wrong">Sai</button>
+        </div>
+
+        <div class="question-grid" id="question-grid"></div>
+
+        <div class="legend">
+          <span><i class="dot dot-current"></i> Đang xem</span>
+          <span><i class="dot dot-correct"></i> Đúng</span>
+          <span><i class="dot dot-wrong"></i> Sai</span>
+          <span><i class="dot dot-empty"></i> Chưa làm</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
