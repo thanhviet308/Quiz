@@ -74,7 +74,7 @@
     viewMode: "single",
     filter: "all",
     isRetryMode: false,
-    autoNext: false
+    autoNext: true
   };
 
   let pendingImport = null;
@@ -366,7 +366,7 @@
           saveState();
           renderSingleQuestion();
           renderGrid();
-        }, 750);
+        }, 450);
       }
     } else {
       updateListCard(qIndex);
