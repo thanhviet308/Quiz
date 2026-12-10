@@ -3,24 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ôn tập Lịch sử Đảng - 100 Câu Đầu Tiên</title>
+  <title>Ôn tập Trắc nghiệm PDF - Xáo Đề & Đáp Án</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-badge">LSĐ</div>
+        <div class="brand-badge">PDF</div>
         <div>
-          <h1>Ôn tập Lịch sử Đảng</h1>
-          <p class="subtitle">100 câu đầu tiên • Tự động xáo trộn câu hỏi &amp; đáp án</p>
+          <h1 id="app-title">Ôn tập Trắc nghiệm PDF</h1>
+          <p class="subtitle" id="source-subtitle">Import file PDF câu hỏi • Chọn phạm vi câu • Xáo trộn đề &amp; đáp án</p>
         </div>
       </div>
 
-      <div class="stats-bar">
+      <div class="stats-bar hidden" id="stats-bar">
         <div class="stat-pill stat-progress">
           <span>Đã làm</span>
-          <strong id="stat-answered">0/100</strong>
+          <strong id="stat-answered">0/0</strong>
         </div>
         <div class="stat-pill stat-correct">
           <span>Đúng</span>
@@ -34,26 +34,38 @@
     </div>
   </header>
 
-  <section class="toolbar">
+  <section class="toolbar hidden" id="quiz-toolbar">
     <div class="toolbar-inner">
       <div class="toolbar-group">
-        <button id="btn-reshuffle" class="btn btn-primary" title="Xáo trộn lại toàn bộ 100 câu và đáp án">
-          🔀 Xáo trộn lại đề &amp; đáp án
+        <button id="btn-open-import" class="btn btn-dark" title="Tải file PDF mới từ máy">
+          📄 Import PDF khác
         </button>
-        <button id="btn-retry-wrong" class="btn btn-warning" disabled title="Chỉ ôn lại những câu đã làm sai">
-          🔁 Làm lại câu sai (<span id="wrong-count-btn">0</span>)
-        </button>
-        <button id="btn-all-questions" class="btn btn-ghost hidden">
-          📚 Quay lại đủ 100 câu
-        </button>
+
+        <div class="range-box" title="Chọn khoảng câu hỏi muốn làm rồi bấm Áp dụng">
+          <span class="range-label">Từ câu</span>
+          <input type="number" id="range-from" min="1" value="1" aria-label="Từ câu" />
+          <span class="range-label">đến</span>
+          <input type="number" id="range-to" min="1" value="100" aria-label="Đến câu" />
+          <button id="btn-apply-range" class="btn btn-primary btn-sm">Áp dụng &amp; Xáo</button>
+        </div>
       </div>
 
       <div class="toolbar-group">
+        <button id="btn-reshuffle" class="btn btn-secondary" title="Xáo trộn lại đề trong phạm vi hiện tại">
+          🔀 Xáo lại
+        </button>
+        <button id="btn-retry-wrong" class="btn btn-warning" disabled title="Chỉ ôn lại những câu đã làm sai">
+          🔁 Làm câu sai (<span id="wrong-count-btn">0</span>)
+        </button>
+        <button id="btn-all-questions" class="btn btn-ghost hidden">
+          📚 Quay lại phạm vi chọn
+        </button>
+
         <div class="mode-switch" role="group" aria-label="Chế độ xem">
           <button id="mode-single" class="mode-btn active">Từng câu</button>
           <button id="mode-list" class="mode-btn">Tất cả</button>
         </div>
-        <label class="toggle-auto" id="auto-next-wrap" title="Tự động chuyển sang câu tiếp theo sau 0.8s khi chọn đúng">
+        <label class="toggle-auto" id="auto-next-wrap" title="Tự động chuyển sang câu tiếp theo sau 0.75s khi chọn đúng">
           <input type="checkbox" id="chk-auto-next" />
           <span>Tự qua câu khi đúng</span>
         </label>
@@ -61,7 +73,28 @@
     </div>
   </section>
 
-  <main class="layout">
+  <!-- Màn hình chờ khi chưa import PDF -->
+  <section id="empty-state" class="empty-state">
+    <div class="empty-card">
+      <div class="empty-icon">📄</div>
+      <h2>Import file PDF đề trắc nghiệm để bắt đầu</h2>
+      <p>
+        Tự động tách câu hỏi &amp; đáp án (A/B/C/D), hỗ trợ nhận diện đáp án tô màu, chữ màu, in đậm hoặc bảng đáp án.
+        Chọn phạm vi câu muốn làm (ví dụ câu 1–100 hoặc 90–190) và xáo trộn ngay lập tức.
+      </p>
+      <button id="btn-hero-import" class="btn btn-primary btn-lg">
+        📁 Chọn file PDF từ máy
+      </button>
+      <div class="empty-hints">
+        <span>✓ Chọn sai hiện đáp án ngay</span>
+        <span>✓ Xáo câu hỏi &amp; đáp án</span>
+        <span>✓ Dùng cho mọi môn học</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Khu vực làm bài -->
+  <main class="layout hidden" id="quiz-layout">
     <section class="main-col">
       <div class="progress-track" aria-hidden="true">
         <div class="progress-fill" id="progress-fill"></div>
@@ -123,7 +156,68 @@
     </aside>
   </main>
 
-  <script src="questions.js"></script>
+  <!-- Modal Import PDF -->
+  <div id="pdf-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">📄 Import đề trắc nghiệm từ PDF</h2>
+        <button id="btn-close-modal" class="icon-close" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <label class="dropzone" id="pdf-dropzone" for="pdf-file-input">
+          <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" hidden />
+          <div class="dropzone-icon">📁</div>
+          <div class="dropzone-title">Chọn file PDF hoặc kéo thả vào đây</div>
+          <div class="dropzone-sub">Tự nhận diện câu hỏi (Câu 1 / 1. &amp; A/B/C/D), đáp án tô màu, chữ màu, in đậm, dấu * hoặc bảng đáp án cuối file</div>
+        </label>
+
+        <div id="pdf-status" class="pdf-status hidden"></div>
+
+        <div id="pdf-config" class="pdf-config hidden">
+          <div class="import-summary" id="import-summary"></div>
+
+          <div class="form-row">
+            <label class="form-label">Chọn phạm vi câu muốn làm:</label>
+            <div class="modal-range">
+              <span>Từ câu</span>
+              <input type="number" id="modal-range-from" min="1" value="1" />
+              <span>đến câu</span>
+              <input type="number" id="modal-range-to" min="1" value="100" />
+              <span class="range-total-hint" id="modal-range-hint"></span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label" for="modal-answer-key">
+              Dán bảng đáp án bổ sung <span class="muted-tag">(tùy chọn — dùng nếu PDF không tô màu hết đáp án)</span>
+            </label>
+            <textarea
+              id="modal-answer-key"
+              rows="3"
+              placeholder="Ví dụ: 1A 2D 3B 4D 5C ... hoặc dán chuỗi: ADBDC..."
+            ></textarea>
+            <div class="key-live-status" id="key-live-status"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-cancel-modal" class="btn btn-secondary">Hủy</button>
+        <button id="btn-start-imported" class="btn btn-primary" disabled>Bắt đầu làm bài &amp; Xáo đề</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+  </script>
+  <script src="pdf-parser.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

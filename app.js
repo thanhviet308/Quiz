@@ -1,8 +1,7 @@
 (() => {
-  const STORAGE_KEY = "lsd_quiz_100_state_v1";
+  const STORAGE_KEY = "pdf_quiz_app_state_v3";
   const LETTERS = ["A", "B", "C", "D"];
 
-  // Fisher-Yates shuffle
   function shuffleArray(arr) {
     const copy = arr.slice();
     for (let i = copy.length - 1; i > 0; i--) {
@@ -12,15 +11,23 @@
     return copy;
   }
 
-  // Xáo trộn đáp án: giữ nguyên vị trí D cho các câu có "Cả ba phương án..." để câu hỏi luôn hợp lý
+  // Xáo trộn đáp án: giữ nguyên vị trí cuối cho "Cả ba phương án..." / "Tất cả đều đúng..."
   function buildShuffledQuestion(raw) {
+    const hasAnswer =
+      raw.answer !== null &&
+      raw.answer !== undefined &&
+      raw.answer >= 0 &&
+      raw.answer < raw.options.length;
+
     const tagged = raw.options.map((text, idx) => ({
       text,
-      isCorrect: idx === raw.answer
+      isCorrect: hasAnswer && idx === raw.answer
     }));
 
-    const lastText = tagged[tagged.length - 1].text;
-    const pinLast = /cả ba phương án/i.test(lastText);
+    const lastText = tagged[tagged.length - 1]?.text || "";
+    const pinLast =
+      tagged.length === 4 &&
+      /(?:cả ba phương án|tất cả các phương án|tất cả đều đúng|all of the above)/i.test(lastText);
 
     let shuffledOptions;
     if (pinLast) {
@@ -30,7 +37,9 @@
       shuffledOptions = shuffleArray(tagged);
     }
 
-    const correctIndex = shuffledOptions.findIndex((opt) => opt.isCorrect);
+    const correctIndex = hasAnswer
+      ? shuffledOptions.findIndex((opt) => opt.isCorrect)
+      : null;
 
     return {
       id: raw.id,
@@ -41,29 +50,56 @@
     };
   }
 
-  function createShuffledDeck(sourceList) {
-    return shuffleArray(sourceList).map(buildShuffledQuestion);
+  function sliceBankByRange(bank, fromNum, toNum) {
+    const min = Math.max(1, Math.min(fromNum, toNum));
+    const max = Math.min(bank.length, Math.max(fromNum, toNum));
+    const byId = bank.filter((q) => q.id >= min && q.id <= max);
+    if (byId.length > 0) return byId;
+    return bank.slice(min - 1, max);
+  }
+
+  function createShuffledDeck(bank, fromNum, toNum) {
+    const subset = sliceBankByRange(bank, fromNum, toNum);
+    return shuffleArray(subset).map(buildShuffledQuestion);
   }
 
   // State
   let state = {
+    sourceName: "",
+    sourceBank: [],
+    rangeFrom: 1,
+    rangeTo: 100,
     deck: [],
     currentIndex: 0,
-    viewMode: "single", // "single" | "list"
-    filter: "all", // "all" | "unanswered" | "correct" | "wrong"
+    viewMode: "single",
+    filter: "all",
     isRetryMode: false,
     autoNext: false
   };
 
+  let pendingImport = null;
   let autoNextTimer = null;
 
   // DOM Elements
+  const elAppTitle = document.getElementById("app-title");
+  const elSourceSubtitle = document.getElementById("source-subtitle");
+  const elStatsBar = document.getElementById("stats-bar");
+  const elQuizToolbar = document.getElementById("quiz-toolbar");
+  const elEmptyState = document.getElementById("empty-state");
+  const elQuizLayout = document.getElementById("quiz-layout");
+
   const elStatAnswered = document.getElementById("stat-answered");
   const elStatCorrect = document.getElementById("stat-correct");
   const elStatWrong = document.getElementById("stat-wrong");
   const elProgressFill = document.getElementById("progress-fill");
   const elAccuracyBadge = document.getElementById("accuracy-badge");
   const elWrongCountBtn = document.getElementById("wrong-count-btn");
+
+  const btnHeroImport = document.getElementById("btn-hero-import");
+  const btnOpenImport = document.getElementById("btn-open-import");
+  const inputRangeFrom = document.getElementById("range-from");
+  const inputRangeTo = document.getElementById("range-to");
+  const btnApplyRange = document.getElementById("btn-apply-range");
 
   const btnReshuffle = document.getElementById("btn-reshuffle");
   const btnRetryWrong = document.getElementById("btn-retry-wrong");
@@ -90,52 +126,103 @@
   const elQuestionGrid = document.getElementById("question-grid");
   const filterTabs = Array.from(document.querySelectorAll(".filter-tab"));
 
+  // Modal Elements
+  const elPdfModal = document.getElementById("pdf-modal");
+  const btnCloseModal = document.getElementById("btn-close-modal");
+  const btnCancelModal = document.getElementById("btn-cancel-modal");
+  const elDropzone = document.getElementById("pdf-dropzone");
+  const inputPdfFile = document.getElementById("pdf-file-input");
+  const elPdfStatus = document.getElementById("pdf-status");
+  const elPdfConfig = document.getElementById("pdf-config");
+  const elImportSummary = document.getElementById("import-summary");
+  const inputModalFrom = document.getElementById("modal-range-from");
+  const inputModalTo = document.getElementById("modal-range-to");
+  const elModalRangeHint = document.getElementById("modal-range-hint");
+  const inputModalAnswerKey = document.getElementById("modal-answer-key");
+  const elKeyLiveStatus = document.getElementById("key-live-status");
+  const btnStartImported = document.getElementById("btn-start-imported");
+
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_) {
-      // ignore storage quota errors
+      // ignore quota errors
     }
   }
 
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.deck) && parsed.deck.length > 0) {
-          state = {
-            ...state,
-            ...parsed
-          };
-          if (state.currentIndex >= state.deck.length) {
-            state.currentIndex = 0;
-          }
-          return true;
-        }
+      if (!saved) return false;
+      const parsed = JSON.parse(saved);
+      if (
+        !Array.isArray(parsed.sourceBank) ||
+        parsed.sourceBank.length === 0 ||
+        !Array.isArray(parsed.deck) ||
+        parsed.deck.length === 0
+      ) {
+        return false;
       }
+      state = { ...state, ...parsed };
+      if (state.currentIndex >= state.deck.length) state.currentIndex = 0;
+      return true;
     } catch (_) {
-      // ignore parse errors
+      return false;
     }
-    return false;
+  }
+
+  function hasQuizLoaded() {
+    return Array.isArray(state.sourceBank) && state.sourceBank.length > 0 && state.deck.length > 0;
+  }
+
+  function syncAppVisibility() {
+    const loaded = hasQuizLoaded();
+    elEmptyState.classList.toggle("hidden", loaded);
+    elQuizLayout.classList.toggle("hidden", !loaded);
+    elQuizToolbar.classList.toggle("hidden", !loaded);
+    elStatsBar.classList.toggle("hidden", !loaded);
+
+    if (!loaded) {
+      elAppTitle.textContent = "Ôn tập Trắc nghiệm PDF";
+      elSourceSubtitle.textContent = "Import file PDF câu hỏi • Chọn phạm vi câu • Xáo trộn đề & đáp án";
+    } else {
+      syncToolbarInputs();
+      updateStatsUI();
+      applyViewMode();
+    }
   }
 
   function getStats() {
     let answered = 0;
+    let graded = 0;
     let correct = 0;
     let wrong = 0;
     for (const q of state.deck) {
       if (q.selectedIndex !== null) {
         answered++;
-        if (q.selectedIndex === q.correctIndex) correct++;
-        else wrong++;
+        if (q.correctIndex !== null) {
+          graded++;
+          if (q.selectedIndex === q.correctIndex) correct++;
+          else wrong++;
+        }
       }
     }
-    return { total: state.deck.length, answered, correct, wrong };
+    return { total: state.deck.length, answered, graded, correct, wrong };
+  }
+
+  function syncToolbarInputs() {
+    const maxQ = state.sourceBank.length;
+    inputRangeFrom.max = String(maxQ);
+    inputRangeTo.max = String(maxQ);
+    inputRangeFrom.value = String(state.rangeFrom);
+    inputRangeTo.value = String(state.rangeTo);
+
+    elAppTitle.textContent = state.sourceName.replace(/\.pdf$/i, "") || "Ôn tập Trắc nghiệm PDF";
+    elSourceSubtitle.textContent = `${state.sourceName} (${maxQ} câu) • Đang làm câu ${state.rangeFrom}–${state.rangeTo} (đã xáo trộn)`;
   }
 
   function updateStatsUI() {
-    const { total, answered, correct, wrong } = getStats();
+    const { total, answered, graded, correct, wrong } = getStats();
     elStatAnswered.textContent = `${answered}/${total}`;
     elStatCorrect.textContent = String(correct);
     elStatWrong.textContent = String(wrong);
@@ -145,7 +232,7 @@
     const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
     elProgressFill.style.width = `${pct}%`;
 
-    const acc = answered > 0 ? Math.round((correct / answered) * 100) : 0;
+    const acc = graded > 0 ? Math.round((correct / graded) * 100) : 0;
     elAccuracyBadge.textContent = `${acc}% đúng`;
 
     if (state.isRetryMode) {
@@ -165,12 +252,20 @@
 
     const answered = q.selectedIndex !== null;
     const isSelected = q.selectedIndex === optIdx;
-    const isCorrect = q.correctIndex === optIdx;
+    const hasKey = q.correctIndex !== null;
+    const isCorrect = hasKey && q.correctIndex === optIdx;
 
     let iconHtml = "";
     if (answered) {
       btn.disabled = true;
-      if (isCorrect) {
+      if (!hasKey) {
+        if (isSelected) {
+          btn.classList.add("is-neutral");
+          iconHtml = `<span class="opt-icon">•</span>`;
+        } else {
+          btn.classList.add("is-dimmed");
+        }
+      } else if (isCorrect) {
         btn.classList.add("is-correct");
         iconHtml = `<span class="opt-icon">✓</span>`;
       } else if (isSelected && !isCorrect) {
@@ -183,7 +278,7 @@
 
     const letterSpan = document.createElement("span");
     letterSpan.className = "opt-letter";
-    letterSpan.textContent = LETTERS[optIdx];
+    letterSpan.textContent = LETTERS[optIdx] || String(optIdx + 1);
 
     const textSpan = document.createElement("span");
     textSpan.className = "opt-text";
@@ -191,10 +286,7 @@
 
     btn.appendChild(letterSpan);
     btn.appendChild(textSpan);
-
-    if (iconHtml) {
-      btn.insertAdjacentHTML("beforeend", iconHtml);
-    }
+    if (iconHtml) btn.insertAdjacentHTML("beforeend", iconHtml);
 
     if (!answered) {
       btn.addEventListener("click", () => onSelect(optIdx));
@@ -203,10 +295,35 @@
     return btn;
   }
 
-  function renderFeedback(elBox, q) {
+  function renderFeedback(elBox, q, qIndex) {
     if (q.selectedIndex === null) {
       elBox.className = "feedback-box hidden";
       elBox.innerHTML = "";
+      return;
+    }
+
+    if (q.correctIndex === null) {
+      elBox.className = "feedback-box neutral";
+      elBox.innerHTML = `<span>Câu này chưa có đáp án sẵn trong PDF.</span>`;
+      const markBtn = document.createElement("button");
+      markBtn.type = "button";
+      markBtn.className = "btn btn-secondary btn-sm";
+      markBtn.textContent = `Đặt ${LETTERS[q.selectedIndex]} làm đáp án đúng`;
+      markBtn.addEventListener("click", () => {
+        q.correctIndex = q.selectedIndex;
+        const chosenText = q.options[q.selectedIndex];
+        const raw = state.sourceBank.find((item) => item.id === q.id);
+        if (raw) {
+          const origIdx = raw.options.indexOf(chosenText);
+          if (origIdx !== -1) raw.answer = origIdx;
+        }
+        saveState();
+        updateStatsUI();
+        renderGrid();
+        if (state.viewMode === "single") renderSingleQuestion();
+        else updateListCard(qIndex);
+      });
+      elBox.appendChild(markBtn);
       return;
     }
 
@@ -239,6 +356,7 @@
       renderSingleQuestion();
       if (
         state.autoNext &&
+        q.correctIndex !== null &&
         optIdx === q.correctIndex &&
         qIndex < state.deck.length - 1
       ) {
@@ -271,7 +389,7 @@
       elOptionsList.appendChild(btn);
     });
 
-    renderFeedback(elFeedbackBox, q);
+    renderFeedback(elFeedbackBox, q, state.currentIndex);
 
     btnPrev.disabled = state.currentIndex === 0;
     btnNext.disabled = state.currentIndex === state.deck.length - 1;
@@ -302,7 +420,7 @@
     });
 
     const fb = document.createElement("div");
-    renderFeedback(fb, q);
+    renderFeedback(fb, q, idx);
 
     card.appendChild(header);
     card.appendChild(title);
@@ -314,8 +432,7 @@
   function updateListCard(idx) {
     const existing = document.getElementById(`list-q-${idx}`);
     if (!existing) return;
-    const replacement = createListCard(state.deck[idx], idx);
-    existing.replaceWith(replacement);
+    existing.replaceWith(createListCard(state.deck[idx], idx));
   }
 
   function renderListView() {
@@ -333,8 +450,8 @@
 
     state.deck.forEach((q, idx) => {
       const isAnswered = q.selectedIndex !== null;
-      const isCorrect = isAnswered && q.selectedIndex === q.correctIndex;
-      const isWrong = isAnswered && q.selectedIndex !== q.correctIndex;
+      const isCorrect = isAnswered && q.correctIndex !== null && q.selectedIndex === q.correctIndex;
+      const isWrong = isAnswered && q.correctIndex !== null && q.selectedIndex !== q.correctIndex;
 
       if (state.filter === "unanswered" && isAnswered) return;
       if (state.filter === "correct" && !isCorrect) return;
@@ -363,9 +480,7 @@
           window.scrollTo({ top: 0, behavior: "smooth" });
         } else {
           const target = document.getElementById(`list-q-${idx}`);
-          if (target) {
-            target.scrollIntoView({ behavior: "smooth", block: "center" });
-          }
+          if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
         }
       });
 
@@ -405,29 +520,39 @@
     renderGrid();
   }
 
-  function startFullQuiz() {
+  function startQuizWithRange(fromVal, toVal) {
     clearTimeout(autoNextTimer);
-    state.deck = createShuffledDeck(QUESTIONS_DATA);
+    const maxQ = state.sourceBank.length;
+    if (!maxQ) return;
+    let f = parseInt(fromVal, 10);
+    let t = parseInt(toVal, 10);
+    if (isNaN(f) || f < 1) f = 1;
+    if (isNaN(t) || t > maxQ) t = maxQ;
+    if (f > t) [f, t] = [t, f];
+    if (f > maxQ) f = maxQ;
+
+    state.rangeFrom = f;
+    state.rangeTo = t;
+    state.deck = createShuffledDeck(state.sourceBank, f, t);
     state.currentIndex = 0;
     state.isRetryMode = false;
     state.filter = "all";
     syncFilterTabs();
     saveState();
-    updateStatsUI();
-    applyViewMode();
+    syncAppVisibility();
   }
 
   function startRetryWrongQuiz() {
     clearTimeout(autoNextTimer);
     const wrongIds = new Set(
       state.deck
-        .filter((q) => q.selectedIndex !== null && q.selectedIndex !== q.correctIndex)
+        .filter((q) => q.selectedIndex !== null && q.correctIndex !== null && q.selectedIndex !== q.correctIndex)
         .map((q) => q.id)
     );
     if (wrongIds.size === 0) return;
 
-    const subset = QUESTIONS_DATA.filter((raw) => wrongIds.has(raw.id));
-    state.deck = createShuffledDeck(subset);
+    const subset = state.sourceBank.filter((raw) => wrongIds.has(raw.id));
+    state.deck = shuffleArray(subset).map(buildShuffledQuestion);
     state.currentIndex = 0;
     state.isRetryMode = true;
     state.filter = "all";
@@ -444,17 +569,183 @@
     });
   }
 
-  // Event Listeners
-  btnReshuffle.addEventListener("click", () => {
-    const { answered } = getStats();
-    if (answered > 0 && !confirm("Xáo trộn lại toàn bộ 100 câu và xóa kết quả hiện tại?")) {
+  // ===== PDF IMPORT MODAL =====
+  function openModal() {
+    pendingImport = null;
+    inputPdfFile.value = "";
+    elPdfStatus.className = "pdf-status hidden";
+    elPdfStatus.textContent = "";
+    elPdfConfig.classList.add("hidden");
+    inputModalAnswerKey.value = "";
+    elKeyLiveStatus.textContent = "";
+    btnStartImported.disabled = true;
+    elPdfModal.classList.remove("hidden");
+  }
+
+  function closeModal() {
+    elPdfModal.classList.add("hidden");
+  }
+
+  function updateModalRangeHint() {
+    if (!pendingImport) return;
+    const maxQ = pendingImport.questions.length;
+    let f = parseInt(inputModalFrom.value, 10) || 1;
+    let t = parseInt(inputModalTo.value, 10) || maxQ;
+    f = Math.max(1, Math.min(maxQ, f));
+    t = Math.max(1, Math.min(maxQ, t));
+    if (f > t) [f, t] = [t, f];
+    const count = sliceBankByRange(pendingImport.questions, f, t).length;
+    elModalRangeHint.textContent = `(${count} câu sẽ được xáo trộn)`;
+  }
+
+  function updateAnswerKeyPreview() {
+    if (!pendingImport) return;
+    const keyMap = window.PdfQuizParser.parseAnswerKeyText(
+      inputModalAnswerKey.value,
+      pendingImport.questions.length
+    );
+    const keyCount = Object.keys(keyMap).length;
+    if (keyCount > 0) {
+      elKeyLiveStatus.textContent = `✓ Đã nhận diện ${keyCount} đáp án từ bảng bạn dán.`;
+    } else if (inputModalAnswerKey.value.trim()) {
+      elKeyLiveStatus.textContent = "Chưa đúng định dạng (thử dạng: 1A 2B 3C hoặc ABCD...).";
+    } else {
+      elKeyLiveStatus.textContent = "";
+    }
+  }
+
+  async function processSelectedPdf(file) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      elPdfStatus.className = "pdf-status error";
+      elPdfStatus.textContent = "Vui lòng chọn đúng file có đuôi .pdf";
       return;
     }
-    startFullQuiz();
+
+    elPdfConfig.classList.add("hidden");
+    btnStartImported.disabled = true;
+    elPdfStatus.className = "pdf-status";
+    elPdfStatus.textContent = "Đang đọc file PDF...";
+
+    try {
+      const result = await window.PdfQuizParser.parsePdfFile(file, (curr, total) => {
+        elPdfStatus.textContent = `Đang đọc trang ${curr} / ${total}...`;
+      });
+
+      if (!result.questions.length) {
+        elPdfStatus.className = "pdf-status error";
+        elPdfStatus.textContent =
+          "Không tìm thấy câu hỏi dạng 'Câu 1. ... A. ... B. ...' trong PDF này (nếu PDF là ảnh scan thì cần OCR trước).";
+        return;
+      }
+
+      pendingImport = result;
+      elPdfStatus.classList.add("hidden");
+      elPdfConfig.classList.remove("hidden");
+
+      const totalQ = result.questions.length;
+      const detected = result.detectedCount;
+      const missing = totalQ - detected;
+
+      let summaryHtml = `
+        <div><strong>File:</strong> ${result.fileName} (${result.pageCount} trang)</div>
+        <div><strong>Đã tách được:</strong> ${totalQ} câu hỏi • <strong>Tự nhận diện đáp án:</strong> ${detected}/${totalQ} câu</div>
+      `;
+      if (missing > 0) {
+        summaryHtml += `
+          <div class="warn-note">
+            ⚠️ Có <strong>${missing} câu</strong> chưa được tô màu / đánh dấu đáp án trong PDF.
+            Bạn có thể dán bảng đáp án vào ô bên dưới, hoặc vẫn làm bài bình thường rồi tự đánh dấu đáp án đúng khi ôn.
+          </div>
+        `;
+      }
+      elImportSummary.innerHTML = summaryHtml;
+
+      inputModalFrom.min = "1";
+      inputModalFrom.max = String(totalQ);
+      inputModalTo.min = "1";
+      inputModalTo.max = String(totalQ);
+      inputModalFrom.value = "1";
+      inputModalTo.value = String(totalQ);
+      updateModalRangeHint();
+      btnStartImported.disabled = false;
+    } catch (err) {
+      elPdfStatus.className = "pdf-status error";
+      elPdfStatus.textContent = `Lỗi khi đọc PDF: ${err.message || err}`;
+    }
+  }
+
+  // Event Listeners
+  btnHeroImport.addEventListener("click", openModal);
+  btnOpenImport.addEventListener("click", openModal);
+  btnCloseModal.addEventListener("click", closeModal);
+  btnCancelModal.addEventListener("click", closeModal);
+  elPdfModal.addEventListener("click", (e) => {
+    if (e.target === elPdfModal) closeModal();
+  });
+
+  inputPdfFile.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) processSelectedPdf(file);
+  });
+
+  elDropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    elDropzone.classList.add("drag-over");
+  });
+  elDropzone.addEventListener("dragleave", () => {
+    elDropzone.classList.remove("drag-over");
+  });
+  elDropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    elDropzone.classList.remove("drag-over");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) processSelectedPdf(file);
+  });
+
+  inputModalFrom.addEventListener("input", updateModalRangeHint);
+  inputModalTo.addEventListener("input", updateModalRangeHint);
+  inputModalAnswerKey.addEventListener("input", updateAnswerKeyPreview);
+
+  btnStartImported.addEventListener("click", () => {
+    if (!pendingImport) return;
+    const keyMap = window.PdfQuizParser.parseAnswerKeyText(
+      inputModalAnswerKey.value,
+      pendingImport.questions.length
+    );
+
+    const merged = pendingImport.questions.map((q, idx) => {
+      let ans = q.answer;
+      if (q.id in keyMap) ans = keyMap[q.id];
+      else if (idx + 1 in keyMap) ans = keyMap[idx + 1];
+      return {
+        id: q.id,
+        question: q.question,
+        options: q.options,
+        answer: ans !== null && ans < q.options.length ? ans : null
+      };
+    });
+
+    state.sourceName = pendingImport.fileName;
+    state.sourceBank = merged;
+    closeModal();
+    startQuizWithRange(inputModalFrom.value, inputModalTo.value);
+  });
+
+  btnApplyRange.addEventListener("click", () => {
+    const { answered } = getStats();
+    if (answered > 0 && !confirm("Đổi phạm vi câu hỏi và xáo trộn lại đề mới?")) return;
+    startQuizWithRange(inputRangeFrom.value, inputRangeTo.value);
+  });
+
+  btnReshuffle.addEventListener("click", () => {
+    const { answered } = getStats();
+    if (answered > 0 && !confirm("Xáo trộn lại đề trong phạm vi hiện tại và xóa kết quả cũ?")) return;
+    startQuizWithRange(state.rangeFrom, state.rangeTo);
   });
 
   btnRetryWrong.addEventListener("click", startRetryWrongQuiz);
-  btnAllQuestions.addEventListener("click", startFullQuiz);
+  btnAllQuestions.addEventListener("click", () => startQuizWithRange(state.rangeFrom, state.rangeTo));
 
   btnModeSingle.addEventListener("click", () => {
     state.viewMode = "single";
@@ -502,9 +793,12 @@
     });
   });
 
-  // Keyboard shortcuts (chế độ từng câu)
   document.addEventListener("keydown", (e) => {
-    if (state.viewMode !== "single") return;
+    if (!elPdfModal.classList.contains("hidden")) {
+      if (e.key === "Escape") closeModal();
+      return;
+    }
+    if (!hasQuizLoaded() || state.viewMode !== "single") return;
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
 
     const key = e.key.toLowerCase();
@@ -531,12 +825,8 @@
   });
 
   // Init
-  if (!loadState()) {
-    state.deck = createShuffledDeck(QUESTIONS_DATA);
-    saveState();
-  }
+  loadState();
   chkAutoNext.checked = Boolean(state.autoNext);
   syncFilterTabs();
-  updateStatsUI();
-  applyViewMode();
+  syncAppVisibility();
 })();
